@@ -33,6 +33,12 @@ using OptimizationVariableInterface, Static, StaticArrays, Test, ForwardDiff, Aq
     @test update(v_static, [10.0, 0.5, -0.5], 2) === SVector(1.5, 1.5)
     v_dyn = [1.0, 2.0, 3.0]
     @test update(v_dyn, [0.0, 10.0, 20.0, 30.0], 2) == [11.0, 22.0, 33.0]
+    # A Vector updated from part of a step allocates only its result (Julia 1.14's `+` of a Vector and a view was a
+    # dynamic call that allocated more)
+    allocs_update_at(v, s, i) = (update(v, s, i); @allocated update(v, s, i))
+    allocs_copy(v) = (copy(v); @allocated copy(v))
+    step_dyn = [0.0, 10.0, 20.0, 30.0]
+    @test allocs_update_at(v_dyn, step_dyn, 2) == allocs_copy(v_dyn)
 
     # Custom types implementing only Base.length and Base.:+
     struct CustomAddVar

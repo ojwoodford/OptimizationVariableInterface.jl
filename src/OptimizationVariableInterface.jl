@@ -133,7 +133,16 @@ end
 @inline function update(var, step, start=1)
     N = nvars(var)
     rng = N isa StaticInt ? (SR(0, dynamic(N) - 1) .+ start) : (start:(start + dynamic(N) - 1))
-    return var + @inbounds(view(step, rng))
+    return addstep(var, @inbounds(view(step, rng)))
+end
+
+# `var + s`. A `Vector` is added by broadcasting: Julia 1.14's `+` of two arrays (other than two `Array`s) passes the
+# operator through a function that is not specialized on it, so each addition of a `Vector` and a view is a dynamic call
+# (about 20 times slower, and allocating).
+@inline addstep(var, s) = var + s
+@inline function addstep(var::Vector, s::AbstractVector)
+    Base.promote_shape(var, s) # the size check of `+`
+    return var .+ s
 end
 
 # 3. In-place / unified retraction: update!(to, from, step) -> to
@@ -450,7 +459,7 @@ nvars(v::BoundedVector) = length(v.logit)
 @inline function update(v::BoundedVector, δ, start=1)
     n = nvars(v)
     rng = n isa StaticInt ? (SR(0, dynamic(n) - 1) .+ start) : (start:(start + dynamic(n) - 1))
-    return BoundedVector(v.logit + @inbounds(view(δ, rng)), v.lo, v.hi, Val(:logit))
+    return BoundedVector(addstep(v.logit, @inbounds(view(δ, rng))), v.lo, v.hi, Val(:logit))
 end
 
 # 4b. Forwarding of standard operators to the cached `val` of the bounded types
